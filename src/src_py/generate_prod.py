@@ -62,6 +62,5 @@ def generate_prod():
 
     print(f"[generate_prod] Loaded {len(customers)} customers, {len(policies)} policies, {len(claims)} claims.")
 
-
 if __name__ == "__main__":
     generate_prod()

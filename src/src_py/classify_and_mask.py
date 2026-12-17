@@ -49,7 +49,7 @@ def classify_columns():
 
     with oracledb.connect(user="ins_prod", password="prod123", dsn=dsn) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT table_name, column_name FROM user_tab_columns ORDER BY table_name, column_id")
+            cur.execute("SELECT table_name, column_name FROM user_tab_columns ORDER BY table_name, column_id") #user_tab_columns describes the columns of the tables used by the current user.
             for table, col in cur.fetchall():
                 cur.execute(f"SELECT {col} FROM {table} FETCH FIRST 20 ROWS ONLY")
                 samples = [str(r[0]) for r in cur.fetchall() if r[0] is not None]
