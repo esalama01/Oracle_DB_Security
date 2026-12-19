@@ -2,6 +2,8 @@
 ALTER SYSTEM SET RESOURCE_LIMIT = TRUE;
 
 -- Clean up on re-run
+DROP TRIGGER sys.trg_audit_security_errors;
+DROP TABLE ins_prod.security_audit_log;
 DROP USER dev_user CASCADE;
 DROP USER analyst_user CASCADE;
 DROP ROLE role_dev;
@@ -54,13 +56,55 @@ BEGIN
 END;
 /
 
--- Oracle 19c Unified Auditing for unauthorized access attempts
+-- Protected Security Audit Table (stored in INS_PROD, inaccessible to dev/analyst)
+CREATE TABLE ins_prod.security_audit_log (
+    event_time  TIMESTAMP DEFAULT SYSTIMESTAMP,
+    db_user     VARCHAR2(50),
+    error_code  NUMBER,
+    sql_text    VARCHAR2(400)
+);
+
+-- Native Oracle Database Event Trigger: logs ORA-00942, ORA-01017, ORA-01031, ORA-28000
+CREATE OR REPLACE TRIGGER sys.trg_audit_security_errors
+AFTER SERVERERROR ON DATABASE
+DECLARE
+    PRAGMA AUTONOMOUS_TRANSACTION;
+    v_user  VARCHAR2(50)  := NVL(SYS_CONTEXT('USERENV', 'SESSION_USER'), 'UNKNOWN');
+    v_err   NUMBER        := ORA_SERVER_ERROR(1);
+    v_msg   VARCHAR2(200) := SUBSTR(ORA_SERVER_ERROR_MSG(1), 1, 200);
+    v_parts ORA_NAME_LIST_T;
+    v_n     PLS_INTEGER;
+    v_sql   VARCHAR2(400) := '';
+BEGIN
+    IF v_err IN (942, 1017, 1031, 28000) THEN
+        IF v_err = 1017 THEN
+            v_user := 'FAILED_LOGON';
+            v_sql  := 'Invalid username/password login attempt';
+        ELSE
+            v_n := ORA_SQL_TXT(v_parts);
+            IF v_n IS NOT NULL AND v_n > 0 THEN
+                FOR i IN 1 .. v_n LOOP
+                    EXIT WHEN NVL(LENGTH(v_sql), 0) + NVL(LENGTH(v_parts(i)), 0) > 390;
+                    v_sql := v_sql || v_parts(i);
+                END LOOP;
+            END IF;
+        END IF;
+
+        INSERT INTO ins_prod.security_audit_log (db_user, error_code, sql_text)
+        VALUES (v_user, v_err, NVL(TRIM(v_sql), v_msg));
+        COMMIT;
+    END IF;
+EXCEPTION
+    WHEN OTHERS THEN
+        NULL;
+END;
+/
+
+-- Oracle 19c Unified Audit Policy (defense-in-depth alongside event trigger)
 NOAUDIT POLICY pol_ins_audit;
 DROP AUDIT POLICY pol_ins_audit;
 
 CREATE AUDIT POLICY pol_ins_audit
-    ACTIONS
-        SELECT, INSERT, UPDATE, DELETE ON ins_prod.customers,
-        SELECT, INSERT, UPDATE, DELETE ON ins_test.customers;
+    ACTIONS SELECT, INSERT, UPDATE, DELETE, LOGON;
 
 AUDIT POLICY pol_ins_audit WHENEVER NOT SUCCESSFUL;
