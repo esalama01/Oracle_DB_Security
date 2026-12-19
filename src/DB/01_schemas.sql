@@ -2,12 +2,12 @@
 DROP USER ins_prod CASCADE;
 DROP USER ins_test CASCADE;
 
--- Create two isolated schemas
-CREATE USER ins_prod IDENTIFIED BY prod123
+-- Create two isolated schemas (passwords injected from .env at runtime)
+CREATE USER ins_prod IDENTIFIED BY "__PROD_PASS__"
     DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp QUOTA UNLIMITED ON users;
 GRANT CREATE SESSION, CREATE TABLE TO ins_prod;
 
-CREATE USER ins_test IDENTIFIED BY test123
+CREATE USER ins_test IDENTIFIED BY "__TEST_PASS__"
     DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp QUOTA UNLIMITED ON users;
 GRANT CREATE SESSION, CREATE TABLE TO ins_test;
 

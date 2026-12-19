@@ -26,8 +26,8 @@ def _test_query(user, pwd, sql, should_work):
 def verify_and_audit():
     dsn = os.getenv("ORACLE_DSN")
 
-    with oracledb.connect(user="ins_prod", password="prod123", dsn=dsn) as prod, \
-         oracledb.connect(user="ins_test", password="test123", dsn=dsn) as test:
+    with oracledb.connect(user="ins_prod", password=os.getenv("PROD_PASS"), dsn=dsn) as prod, \
+         oracledb.connect(user="ins_test", password=os.getenv("TEST_PASS"), dsn=dsn) as test:
 
         p_cur, t_cur = prod.cursor(), test.cursor()
 
@@ -74,11 +74,11 @@ def verify_and_audit():
     # 5. RBAC Unauthorized Access Tests
     print("\n--- 5. RBAC & UNAUTHORIZED ACCESS TESTS ---")
     tests = [
-        ("dev_user reads INS_TEST.CUSTOMERS",      "dev_user",     "dev123",     "SELECT COUNT(*) FROM ins_test.customers", True),
-        ("dev_user reads INS_PROD.CUSTOMERS",      "dev_user",     "dev123",     "SELECT COUNT(*) FROM ins_prod.customers", False),
-        ("dev_user deletes INS_TEST.CUSTOMERS",    "dev_user",     "dev123",     "DELETE FROM ins_test.customers WHERE customer_id=1", False),
-        ("analyst_user reads V_CLAIMS_SUMMARY",    "analyst_user", "analyst123", "SELECT COUNT(*) FROM ins_test.v_claims_summary", True),
-        ("analyst_user reads INS_TEST.CUSTOMERS",  "analyst_user", "analyst123", "SELECT COUNT(*) FROM ins_test.customers", False),
+        ("dev_user reads INS_TEST.CUSTOMERS",      "dev_user",     os.getenv("DEV_PASS"),     "SELECT COUNT(*) FROM ins_test.customers", True),
+        ("dev_user reads INS_PROD.CUSTOMERS",      "dev_user",     os.getenv("DEV_PASS"),     "SELECT COUNT(*) FROM ins_prod.customers", False),
+        ("dev_user deletes INS_TEST.CUSTOMERS",    "dev_user",     os.getenv("DEV_PASS"),     "DELETE FROM ins_test.customers WHERE customer_id=1", False),
+        ("analyst_user reads V_CLAIMS_SUMMARY",    "analyst_user", os.getenv("ANALYST_PASS"), "SELECT COUNT(*) FROM ins_test.v_claims_summary", True),
+        ("analyst_user reads INS_TEST.CUSTOMERS",  "analyst_user", os.getenv("ANALYST_PASS"), "SELECT COUNT(*) FROM ins_test.customers", False),
     ]
     for label, user, pwd, sql, should_work in tests:
         status, result = _test_query(user, pwd, sql, should_work)
@@ -86,11 +86,12 @@ def verify_and_audit():
 
     # 6. Audit Roles via Oracle Data Dictionary (Session 7 view)
     print("\n--- 6. DATA DICTIONARY AUDIT (DBA_ROLE_PRIVS) ---")
-    # 6 & 7. Audit Roles + Failed Access Trail
+    # 6 & 7. Audit Roles + Unified Audit Trail (Failed Attempts)
     with oracledb.connect(
-        user=os.getenv("ORACLE_USER"),
+        user="sys",
         password=os.getenv("ORACLE_PASSWORD"),
         dsn=dsn,
+        mode=oracledb.AUTH_MODE_SYSDBA,
     ) as conn:
         with conn.cursor() as cur:
             print("\n--- 6. DATA DICTIONARY AUDIT (DBA_ROLE_PRIVS) ---")
@@ -101,16 +102,16 @@ def verify_and_audit():
             for grantee, role in cur.fetchall():
                 print(f"User {grantee:<14} -> Role {role}")
 
+            cur.execute("BEGIN DBMS_AUDIT_MGMT.FLUSH_UNIFIED_AUDIT_TRAIL; END;")
             print("\n--- 7. ORACLE AUDIT TRAIL (FAILED ATTEMPTS) ---")
             cur.execute("""
-                SELECT username, obj_name, action_name, returncode
-                FROM dba_audit_trail
-                WHERE username IN ('DEV_USER', 'ANALYST_USER') AND returncode != 0
-                ORDER BY timestamp DESC FETCH FIRST 5 ROWS ONLY
+                SELECT dbusername, object_name, action_name, return_code
+                FROM unified_audit_trail
+                WHERE dbusername IN ('DEV_USER', 'ANALYST_USER') AND return_code != 0
+                ORDER BY event_timestamp DESC FETCH FIRST 5 ROWS ONLY
             """)
             for row in cur.fetchall():
                 print(f"User={row[0]} | Table={row[1]} | Action={row[2]} | ORA-{row[3]:05d}")
-
 
 if __name__ == "__main__":
     verify_and_audit()

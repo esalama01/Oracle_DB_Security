@@ -49,7 +49,7 @@ def generate_prod():
         claims.append((clid, pid, cdate, diag, amount))
 
     # 4. Insert into INS_PROD (parent tables first)
-    with oracledb.connect(user="ins_prod", password="prod123", dsn=dsn) as conn:
+    with oracledb.connect(user="ins_prod", password=os.getenv("PROD_PASS"), dsn=dsn) as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM claims")
             cur.execute("DELETE FROM policies")

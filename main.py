@@ -16,6 +16,8 @@ DB_DIR = Path("src/DB")
 def run_sql_file(filename: str):
     """Execute a .sql file (supports normal SQL ';' and PL/SQL '/')."""
     text = (DB_DIR / filename).read_text(encoding="utf-8")
+    for key in ("PROD_PASS", "TEST_PASS", "DEV_PASS", "ANALYST_PASS"):
+        text = text.replace(f"__{key}__", os.getenv(key, ""))
     statements, buf, in_plsql = [], [], False
 
     for line in text.splitlines():
@@ -38,16 +40,18 @@ def run_sql_file(filename: str):
             buf.append(line)
 
     with oracledb.connect(
-        user=os.getenv("ORACLE_USER"),
+        user="sys",
         password=os.getenv("ORACLE_PASSWORD"),
         dsn=os.getenv("ORACLE_DSN"),
+        mode=oracledb.AUTH_MODE_SYSDBA,
     ) as conn:
         with conn.cursor() as cur:
             for stmt in statements:
                 try:
                     cur.execute(stmt)
                 except oracledb.DatabaseError as e:
-                    if stmt.upper().startswith("DROP ") and e.args[0].code in (1918, 1919, 2380):
+                    code = e.args[0].code
+                    if stmt.upper().startswith(("DROP ", "NOAUDIT ")) and code in (1918, 1919, 2380, 46357, 46358):
                         continue
                     print("FAILED SQL:\n", stmt)
                     raise

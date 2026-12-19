@@ -61,10 +61,10 @@ with tab2:
         query = f"SELECT * FROM {table} FETCH FIRST {limit} ROWS ONLY"
         with col1:
             st.markdown("**`INS_PROD` (Synthetic Source)**")
-            st.dataframe(fetch_table("ins_prod", "prod123", query), use_container_width=True)
+            st.dataframe(fetch_table("ins_prod", os.getenv("PROD_PASS"), query), use_container_width=True)
         with col2:
             st.markdown("**`INS_TEST` (Masked Target)**")
-            st.dataframe(fetch_table("ins_test", "test123", query), use_container_width=True)
+            st.dataframe(fetch_table("ins_test", os.getenv("TEST_PASS"), query), use_container_width=True)
     except oracledb.DatabaseError as e:
         st.warning(f"Run the pipeline in Tab 1 first. ({e})")
 
@@ -72,8 +72,8 @@ with tab2:
 with tab3:
     st.subheader("Test Oracle Role-Based Access Control Live")
     users = {
-        "dev_user (ROLE_DEV — INS_TEST R/W, no DELETE, no INS_PROD)": ("dev_user", "dev123"),
-        "analyst_user (ROLE_ANALYST — V_CLAIMS_SUMMARY view only)": ("analyst_user", "analyst123"),
+        "dev_user (ROLE_DEV — INS_TEST R/W, no DELETE, no INS_PROD)": ("dev_user", os.getenv("DEV_PASS")),
+        "analyst_user (ROLE_ANALYST — V_CLAIMS_SUMMARY view only)": ("analyst_user", os.getenv("ANALYST_PASS")),
     }
     choice = st.selectbox("Connect as Oracle User", list(users.keys()))
     db_user, db_pass = users[choice]

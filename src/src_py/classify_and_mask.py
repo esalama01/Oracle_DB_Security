@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-SECRET_SALT = "MyProject19Salt2026"
+SECRET_SALT = os.getenv("SECRET_SALT")
 
 # Step 2: Data Protection Policy
 POLICY = {
@@ -40,14 +40,14 @@ def _short_hash(val: str) -> str:
     return hashlib.sha256(f"{SECRET_SALT}:{val}".encode()).hexdigest()[:10]
 
 
-def classify_columns():
+def classify_columns():#created to identify sensitive info.
     """Step 1: Scan INS_PROD metadata + sample values to classify every column."""
     dsn = os.getenv("ORACLE_DSN")
     print("\n--- STEP 1: DATA CLASSIFICATION ---")
     print(f"{'TABLE':<12} {'COLUMN':<16} {'TIER':<20} {'POLICY RULE'}")
     print("-" * 68)
 
-    with oracledb.connect(user="ins_prod", password="prod123", dsn=dsn) as conn:
+    with oracledb.connect(user="ins_prod", password=os.getenv("PROD_PASS"), dsn=dsn) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT table_name, column_name FROM user_tab_columns ORDER BY table_name, column_id") #user_tab_columns describes the columns of the tables used by the current user.
             for table, col in cur.fetchall():
@@ -76,8 +76,8 @@ def mask_and_load():
     dsn = os.getenv("ORACLE_DSN")
     rng = random.Random(99)
 
-    with oracledb.connect(user="ins_prod", password="prod123", dsn=dsn) as prod, \
-         oracledb.connect(user="ins_test", password="test123", dsn=dsn) as test:
+    with oracledb.connect(user="ins_prod", password=os.getenv("PROD_PASS"), dsn=dsn) as prod, \
+         oracledb.connect(user="ins_test", password=os.getenv("TEST_PASS"), dsn=dsn) as test:
 
         p_cur, t_cur = prod.cursor(), test.cursor()
 

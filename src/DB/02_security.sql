@@ -36,12 +36,12 @@ CREATE ROLE role_analyst;
 GRANT CREATE SESSION TO role_analyst;
 GRANT SELECT ON ins_test.v_claims_summary TO role_analyst;
 
--- Create users and assign roles + profile
-CREATE USER dev_user IDENTIFIED BY dev123
+-- Create users and assign roles + profile (passwords injected from .env)
+CREATE USER dev_user IDENTIFIED BY "__DEV_PASS__"
     DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp PROFILE prof_test;
 GRANT role_dev TO dev_user;
 
-CREATE USER analyst_user IDENTIFIED BY analyst123
+CREATE USER analyst_user IDENTIFIED BY "__ANALYST_PASS__"
     DEFAULT TABLESPACE users TEMPORARY TABLESPACE temp PROFILE prof_test;
 GRANT role_analyst TO analyst_user;
 
@@ -53,5 +53,14 @@ BEGIN
     WHERE status != 'ENABLED';
 END;
 /
-AUDIT SELECT, INSERT, UPDATE, DELETE ON ins_prod.customers BY ACCESS WHENEVER NOT SUCCESSFUL;
-AUDIT SELECT, INSERT, UPDATE, DELETE ON ins_test.customers BY ACCESS WHENEVER NOT SUCCESSFUL;
+
+-- Oracle 19c Unified Auditing for unauthorized access attempts
+NOAUDIT POLICY pol_ins_audit;
+DROP AUDIT POLICY pol_ins_audit;
+
+CREATE AUDIT POLICY pol_ins_audit
+    ACTIONS
+        SELECT, INSERT, UPDATE, DELETE ON ins_prod.customers,
+        SELECT, INSERT, UPDATE, DELETE ON ins_test.customers;
+
+AUDIT POLICY pol_ins_audit WHENEVER NOT SUCCESSFUL;
